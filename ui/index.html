@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <title>PyNagaya</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>PyNagaya</h1>
+    <div class="header-actions">
+      <button id="new-app-btn">＋ 新しいアプリ</button>
+      <button id="open-apps-folder" class="ghost">コードフォルダ</button>
+      <button id="open-data-folder" class="ghost">データフォルダ</button>
+    </div>
+  </header>
+  <p class="hint">アプリのウィンドウを閉じてもアプリは動き続けます。止めるときは「停止」を押してください。</p>
+  <main id="app-list"></main>
+
+  <dialog id="new-dialog">
+    <h2>新しいアプリを作る</h2>
+    <label>表示名<input id="new-name" placeholder="例: 在庫管理" /></label>
+    <label>ID（英小文字・数字・ハイフン、2〜31文字）<input id="new-id" placeholder="例: zaiko" /></label>
+    <p class="error" id="new-error"></p>
+    <div class="dialog-actions">
+      <button id="new-cancel" class="ghost">キャンセル</button>
+      <button id="new-create">作成</button>
+    </div>
+  </dialog>
+
+  <dialog id="log-dialog">
+    <h2 id="log-title"></h2>
+    <pre id="log-body"></pre>
+    <div class="dialog-actions">
+      <button id="log-close" class="ghost">閉じる</button>
+    </div>
+  </dialog>
+
+  <script src="main.js"></script>
+</body>
+</html>

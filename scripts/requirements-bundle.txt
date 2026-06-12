@@ -1,0 +1,12 @@
+nicegui
+pandas
+openpyxl
+xlsxwriter
+requests
+pypdf
+reportlab
+python-docx
+pillow
+python-dateutil
+jpholiday
+chardet

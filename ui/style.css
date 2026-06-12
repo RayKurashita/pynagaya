@@ -1,0 +1,137 @@
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: "Segoe UI", "Yu Gothic UI", sans-serif;
+  background: #15181e;
+  color: #e8eaef;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 24px 8px;
+}
+
+h1 { font-size: 20px; margin: 0; }
+
+.header-actions { display: flex; gap: 8px; }
+
+.hint {
+  margin: 0 24px 12px;
+  font-size: 12px;
+  color: #8b93a3;
+}
+
+button {
+  background: #2962ff;
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  padding: 7px 14px;
+  font-size: 13px;
+  cursor: pointer;
+}
+button:hover { filter: brightness(1.15); }
+button:disabled { opacity: 0.4; cursor: default; }
+button.ghost {
+  background: transparent;
+  border: 1px solid #3a4150;
+  color: #aeb6c4;
+}
+
+#app-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+  gap: 14px;
+  padding: 0 24px 24px;
+}
+
+.empty { color: #8b93a3; }
+
+.card {
+  background: #1d2129;
+  border: 1px solid #2a3040;
+  border-radius: 10px;
+  padding: 14px 16px;
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #555c6b;
+  flex-shrink: 0;
+}
+.dot.running { background: #2bd96b; }
+.dot.starting { background: #f5c542; }
+.dot.error { background: #ff5252; }
+
+.name { font-size: 15px; font-weight: 600; }
+.meta { font-size: 12px; color: #8b93a3; margin-left: auto; }
+
+.card-error {
+  background: #2a1d20;
+  border: 1px solid #5b2c33;
+  color: #ff9aa2;
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-size: 11px;
+  white-space: pre-wrap;
+  max-height: 140px;
+  overflow: auto;
+  margin: 0 0 10px;
+}
+
+.card-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+dialog {
+  background: #1d2129;
+  color: #e8eaef;
+  border: 1px solid #2a3040;
+  border-radius: 10px;
+  padding: 20px 24px;
+  min-width: 420px;
+}
+dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
+dialog h2 { margin: 0 0 14px; font-size: 16px; }
+
+label { display: block; font-size: 12px; color: #aeb6c4; margin-bottom: 12px; }
+label input {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px 10px;
+  background: #15181e;
+  border: 1px solid #3a4150;
+  border-radius: 6px;
+  color: #e8eaef;
+  font-size: 14px;
+}
+
+.error { color: #ff9aa2; font-size: 12px; white-space: pre-wrap; min-height: 1em; }
+
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+
+#log-body {
+  background: #0f1115;
+  border: 1px solid #2a3040;
+  border-radius: 6px;
+  padding: 10px;
+  font-size: 12px;
+  font-family: Consolas, monospace;
+  white-space: pre-wrap;
+  width: 70vw;
+  max-width: 900px;
+  height: 50vh;
+  overflow: auto;
+  margin: 0;
+}
