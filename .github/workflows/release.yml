@@ -1,0 +1,68 @@
+# タグ push（例: v0.1.0）で起動し、同梱 Python を組み込んだ Windows インストーラを
+# ビルドして GitHub Release のアセットとして公開する。
+#
+# 使い方:
+#   1. tauri.conf.json / Cargo.toml / package.json の version を上げる
+#   2. git tag v0.1.0 && git push origin v0.1.0
+#   3. Actions が installer をビルド → Release（draft）にアップロード
+#   4. Releases ページで内容を確認し Publish
+#
+# 手動実行（Actions タブ → Run workflow）でも起動できる。
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+# release.yml 内でのみ書き込み権限を要求する（リポジトリ既定の read-only は変えなくてよい）
+permissions:
+  contents: write
+
+# 同じタグへの多重起動を防ぐ
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-windows:
+    # NSIS インストーラ・prepare-python.ps1（PowerShell）前提のため Windows 専用
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Build bundled Python runtime
+        shell: pwsh
+        run: ./scripts/prepare-python.ps1
+
+      - name: Install npm dependencies
+        run: npm install
+
+      - name: Build Tauri app (NSIS installer)
+        run: npm run tauri build
+
+      - name: Publish installer to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          # まず draft で作成 → 内容を確認してから手動 Publish。
+          # 自動公開にしたくなったら draft: false にする。
+          draft: true
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: src-tauri/target/release/bundle/nsis/*-setup.exe
