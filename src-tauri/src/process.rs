@@ -78,6 +78,22 @@ fn chrono_now_like() -> String {
     format!("epoch={secs}")
 }
 
+/// 同梱 Python でスクリプト片を実行し stdout を返す（プロンプト生成用の短時間処理）
+pub fn run_python(python: &Path, code: &str, args: &[&str]) -> Result<String, String> {
+    let output = Command::new(python)
+        .arg("-c")
+        .arg(code)
+        .args(args)
+        .env("PYTHONUTF8", "1")
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|e| e.to_string())?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).to_string());
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).to_string())
+}
+
 pub fn kill_tree(pid: u32) {
     let _ = Command::new("taskkill")
         .args(["/PID", &pid.to_string(), "/T", "/F"])

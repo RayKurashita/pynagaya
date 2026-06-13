@@ -10,6 +10,8 @@
     <h1>PyNagaya</h1>
     <div class="header-actions">
       <button id="new-app-btn">＋ 新しいアプリ</button>
+      <button id="import-app-btn">📋 貼り付けで作る</button>
+      <button id="new-prompt-btn" class="ghost">🤖 AI用プロンプト</button>
       <button id="open-apps-folder" class="ghost">コードフォルダ</button>
       <button id="open-data-folder" class="ghost">データフォルダ</button>
     </div>
@@ -28,14 +30,40 @@
     </div>
   </dialog>
 
+  <dialog id="import-dialog">
+    <h2 id="import-title">貼り付けでアプリを作る</h2>
+    <p class="dialog-hint">AI が出力したコードをそのまま貼り付けてください。<br />
+    区切り行（<code># === main.py ===</code> など）があれば複数ファイルに分割されます。区切りがなければ全体を main.py として扱います。</p>
+    <label id="import-name-label">表示名（貼り付け内に app.toml がある場合は不要）<input id="import-name" placeholder="例: 経費精算" /></label>
+    <label id="import-id-label">ID（英小文字・数字・ハイフン、2〜31文字）<input id="import-id" placeholder="例: keihi" /></label>
+    <label>コード<textarea id="import-content" rows="14" placeholder="ここに貼り付け"></textarea></label>
+    <p class="error" id="import-error"></p>
+    <div class="dialog-actions">
+      <button id="import-cancel" class="ghost">キャンセル</button>
+      <button id="import-create">作成</button>
+    </div>
+  </dialog>
+
   <dialog id="log-dialog">
     <h2 id="log-title"></h2>
     <pre id="log-body"></pre>
     <div class="dialog-actions">
+      <button id="log-copy" class="ghost">📋 ログをコピー</button>
       <button id="log-close" class="ghost">閉じる</button>
     </div>
   </dialog>
 
+  <dialog id="confirm-dialog">
+    <h2 id="confirm-title">アプリを削除</h2>
+    <p class="dialog-hint" id="confirm-message"></p>
+    <label class="checkbox-label"><input type="checkbox" id="confirm-delete-data" /> データ（SQLite）とログも削除する</label>
+    <div class="dialog-actions">
+      <button id="confirm-cancel" class="ghost">キャンセル</button>
+      <button id="confirm-ok" class="danger">削除する</button>
+    </div>
+  </dialog>
+
+  <div id="toast"></div>
   <script src="main.js"></script>
 </body>
 </html>

@@ -1,11 +1,13 @@
 mod paths;
 mod process;
+mod prompt;
 mod registry;
 
 use process::AppState;
 use serde::Serialize;
 use std::time::Duration;
 use tauri::{AppHandle, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder};
+use tauri_plugin_clipboard_manager::ClipboardExt;
 
 #[derive(Serialize)]
 struct AppInfo {
@@ -162,6 +164,68 @@ fn create_app(app: AppHandle, id: String, name: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn import_app(id: String, name: String, content: String) -> Result<(), String> {
+    registry::import_app(&paths::apps_dir(), &id, &name, &content)
+}
+
+#[tauri::command]
+fn update_app(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    content: String,
+) -> Result<(), String> {
+    if !registry::validate_id(&id) {
+        return Err("不正なIDです".to_string());
+    }
+    stop_app(app, state, id.clone());
+    registry::update_app(&paths::apps_dir(), &id, &content)
+}
+
+#[tauri::command]
+fn copy_new_app_prompt(app: AppHandle) -> Result<(), String> {
+    let text = prompt::new_app_prompt(&app);
+    app.clipboard().write_text(text).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn copy_app_prompt(app: AppHandle, id: String) -> Result<(), String> {
+    if !registry::validate_id(&id) {
+        return Err("不正なIDです".to_string());
+    }
+    let text = prompt::app_prompt(&app, &id)?;
+    app.clipboard().write_text(text).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn copy_text(app: AppHandle, text: String) -> Result<(), String> {
+    app.clipboard().write_text(text).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn delete_app(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    delete_data: bool,
+) -> Result<(), String> {
+    if !registry::validate_id(&id) {
+        return Err("不正なIDです".to_string());
+    }
+    let dir = paths::apps_dir().join(&id);
+    if !dir.is_dir() {
+        return Err(format!("アプリ \"{id}\" が見つかりません"));
+    }
+    stop_app(app, state, id.clone());
+    std::fs::remove_dir_all(&dir).map_err(|e| format!("削除に失敗しました: {e}"))?;
+    if delete_data {
+        let _ = std::fs::remove_dir_all(paths::data_dir(&id));
+        let _ = std::fs::remove_file(paths::log_file(&id));
+    }
+    Ok(())
+}
+
+#[tauri::command]
 fn read_log(id: String, max_lines: usize) -> Result<String, String> {
     if !registry::validate_id(&id) {
         return Err("不正なIDです".to_string());
@@ -196,12 +260,19 @@ pub fn run() {
                 let _ = window.set_focus();
             }
         }))
+        .plugin(tauri_plugin_clipboard_manager::init())
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
             list_apps,
             open_app,
             stop_app,
             create_app,
+            import_app,
+            update_app,
+            delete_app,
+            copy_text,
+            copy_new_app_prompt,
+            copy_app_prompt,
             read_log,
             open_folder
         ])
