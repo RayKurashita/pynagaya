@@ -1,0 +1,29 @@
+version: 2
+updates:
+  # SHA ピン留めした GitHub Actions を週次でレビュー可能な PR で更新
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+
+  # Rust 依存（src-tauri/Cargo.toml）
+  - package-ecosystem: cargo
+    directory: "/src-tauri"
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+    ignore:
+      # 0.3.48 が coherence を破壊するため 0.3.47 に固定（CLAUDE.md 既決事項）
+      - dependency-name: time
+        versions: [">=0.3.48"]
+
+  # npm 依存（@tauri-apps/cli）
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore

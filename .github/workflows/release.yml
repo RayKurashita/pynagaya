@@ -39,11 +39,12 @@ jobs:
         with:
           node-version: 20
 
+      # サードパーティ Action は供給網対策で commit SHA にピン留め（バージョンはコメント／Dependabot が更新）
       - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
 
       - name: Cache Cargo build
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2.9.1
         with:
           workspaces: src-tauri
 
@@ -58,7 +59,7 @@ jobs:
         run: npm run tauri build
 
       - name: Publish installer to GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           # まず draft で作成 → 内容を確認してから手動 Publish。
           # 自動公開にしたくなったら draft: false にする。
