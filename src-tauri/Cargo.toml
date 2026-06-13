@@ -2,6 +2,15 @@
 name = "pynagaya"
 version = "0.1.0"
 edition = "2021"
+description = "A Tauri + bundled portable Python desktop shell for hosting multiple local NiceGUI business apps without installing Python on the target machine."
+authors = ["Rei Kurashita"]
+license = "MIT"
+repository = "https://github.com/RayKurashita/pynagaya"
+homepage = "https://github.com/RayKurashita/pynagaya"
+readme = "../README.md"
+keywords = ["tauri", "python", "nicegui", "desktop", "launcher"]
+categories = ["gui"]
+publish = false
 
 [lib]
 name = "pynagaya_lib"

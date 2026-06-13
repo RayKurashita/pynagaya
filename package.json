@@ -1,6 +1,24 @@
 {
   "name": "pynagaya",
   "version": "0.1.0",
+  "description": "A Tauri + bundled portable Python desktop shell for hosting multiple local NiceGUI business apps without installing Python on the target machine.",
+  "license": "MIT",
+  "author": "Rei Kurashita",
+  "homepage": "https://github.com/RayKurashita/pynagaya#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/RayKurashita/pynagaya.git"
+  },
+  "bugs": {
+    "url": "https://github.com/RayKurashita/pynagaya/issues"
+  },
+  "keywords": [
+    "tauri",
+    "python",
+    "nicegui",
+    "desktop",
+    "launcher"
+  ],
   "private": true,
   "scripts": {
     "tauri": "tauri"
