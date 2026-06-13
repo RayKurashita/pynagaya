@@ -18,6 +18,11 @@ const CONTROL: &str = r#"あなたは PyNagaya（個人用業務アプリ基盤�
   if __name__ in {"__main__", "__mp_main__"}:
       ui.run(host="127.0.0.1", port=int(os.environ.get("APP_PORT", "8101")), title="<アプリ名>", show=False, reload=False)
 
+# ライブラリ固有の注意（バージョン固有・必ず守る）
+- ui.aggrid（AG Grid）は同梱が v34 系で「新 Theming API」。テーマは引数 theme= に "quartz" / "balham" / "material" / "alpine" の4語のみ（既定 quartz）。`.classes("ag-theme-balham")` などレガシーのテーマCSSクラスは描画が壊れるので使用禁止
+  例: ui.aggrid({"columnDefs": [{"headerName": "名前", "field": "name"}], "rowData": [...]}, theme="balham")
+  グリッドが見えない時は .style("height: 400px") で高さを与える。列定義・グリッドAPIは AG Grid v34 準拠で書く
+
 # 出力形式（厳守）
 すべてのファイルを 1 つのコードブロックにまとめ、ファイルごとに次の区切り行を置く:
 # === app.toml ===

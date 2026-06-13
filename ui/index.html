@@ -16,7 +16,18 @@
       <button id="open-data-folder" class="ghost">データフォルダ</button>
     </div>
   </header>
-  <p class="hint">アプリのウィンドウを閉じてもアプリは動き続けます。止めるときは「停止」を押してください。</p>
+  <div class="subbar">
+    <p class="hint">アプリのウィンドウを閉じてもアプリは動き続けます。止めるときは「停止」を押してください。</p>
+    <label class="checkbox-label"><input type="checkbox" id="autostart-toggle" /> Windows起動時に自動で開く</label>
+  </div>
+  <div class="toolbar">
+    <input id="search" type="search" placeholder="🔍 検索（名前・ID）" />
+    <select id="sort">
+      <option value="name">名前順</option>
+      <option value="id">ID順</option>
+      <option value="status">状態順</option>
+    </select>
+  </div>
   <main id="app-list"></main>
 
   <dialog id="new-dialog">
@@ -60,6 +71,30 @@
     <div class="dialog-actions">
       <button id="confirm-cancel" class="ghost">キャンセル</button>
       <button id="confirm-ok" class="danger">削除する</button>
+    </div>
+  </dialog>
+
+  <dialog id="settings-dialog">
+    <h2 id="settings-title">設定</h2>
+    <label>表示名<input id="settings-name" /></label>
+    <label>固定ポート（空欄＝毎回自動割当 / 1024〜65535）<input id="settings-port" type="number" min="1024" max="65535" placeholder="空欄＝自動割当" /></label>
+    <p class="dialog-hint">固定すると毎回同じURL（<code>http://127.0.0.1:ポート</code>）で開けます。変更は次回の［開く］から反映されます。</p>
+    <p class="error" id="settings-error"></p>
+    <div class="dialog-actions">
+      <button id="settings-cancel" class="ghost">キャンセル</button>
+      <button id="settings-ok">保存</button>
+    </div>
+  </dialog>
+
+  <dialog id="dup-dialog">
+    <h2 id="dup-title">アプリを複製</h2>
+    <p class="dialog-hint">コードだけをコピーします。データ（SQLite）は新しい空の領域になります。</p>
+    <label>新しい表示名<input id="dup-name" /></label>
+    <label>新しいID（英小文字・数字・ハイフン、2〜31文字）<input id="dup-id" /></label>
+    <p class="error" id="dup-error"></p>
+    <div class="dialog-actions">
+      <button id="dup-cancel" class="ghost">キャンセル</button>
+      <button id="dup-ok">複製</button>
     </div>
   </dialog>
 

@@ -7,6 +7,9 @@ pub struct Manifest {
     pub name: String,
     #[serde(default = "default_entry")]
     pub entry: String,
+    /// 指定すると毎回このポートで起動する（未指定なら空きポートを動的割当）
+    #[serde(default)]
+    pub port: Option<u16>,
 }
 
 fn default_entry() -> String {
@@ -17,6 +20,7 @@ pub struct AppEntry {
     pub id: String,
     pub name: String,
     pub entry: String,
+    pub port: Option<u16>,
     pub dir: PathBuf,
 }
 
@@ -41,6 +45,7 @@ pub fn scan(apps_dir: &Path) -> Vec<AppEntry> {
             id: entry.file_name().to_string_lossy().to_string(),
             name: manifest.name,
             entry: manifest.entry,
+            port: manifest.port,
             dir,
         });
     }
@@ -96,10 +101,12 @@ pub fn create_app(
 
 /// `# === <ファイル名> ===` の区切り行で複数ファイルに分割する。
 /// 区切りが 1 つもなければ全体を main.py として扱う。
+/// ファイル名として有効でない区切り風の行（`# === 設定 ===` 等の見出しコメント）は本文として扱う。
 pub fn parse_bundle(text: &str) -> Result<Vec<(String, String)>, String> {
     fn valid_filename(name: &str) -> bool {
         !name.is_empty()
             && name.len() <= 64
+            && name.contains('.')
             && name
                 .bytes()
                 .next()
@@ -115,6 +122,7 @@ pub fn parse_bundle(text: &str) -> Result<Vec<(String, String)>, String> {
             .strip_prefix("# ===")
             .and_then(|rest| rest.strip_suffix("==="))
             .map(str::trim)
+            .filter(|name| valid_filename(name))
     }
 
     // Markdown のコードフェンス（``` / ```python）は除去してから解釈する
@@ -138,9 +146,6 @@ pub fn parse_bundle(text: &str) -> Result<Vec<(String, String)>, String> {
     let mut current: Option<(String, Vec<&str>)> = None;
     for line in text.lines() {
         if let Some(name) = separator_name(line) {
-            if !valid_filename(name) {
-                return Err(format!("不正なファイル名です: \"{name}\""));
-            }
             if let Some((prev_name, lines)) = current.take() {
                 files.push((prev_name, lines.join("\n")));
             }
@@ -216,6 +221,85 @@ pub fn update_app(apps_dir: &Path, id: &str, content: &str) -> Result<(), String
     Ok(())
 }
 
+/// app.toml の name と固定 port を書き換える（entry 等の他のキーは保持）。
+/// port が None のときは固定ポート指定を削除し、動的割当に戻す。
+pub fn set_app_settings(
+    apps_dir: &Path,
+    id: &str,
+    name: &str,
+    port: Option<u16>,
+) -> Result<(), String> {
+    if name.trim().is_empty() {
+        return Err("表示名を入力してください".to_string());
+    }
+    if let Some(p) = port {
+        if p < 1024 {
+            return Err("ポートは 1024〜65535 で指定してください".to_string());
+        }
+    }
+    let path = apps_dir.join(id).join("app.toml");
+    let text =
+        fs::read_to_string(&path).map_err(|_| format!("アプリ \"{id}\" が見つかりません"))?;
+    let mut table: toml::Table = text
+        .parse()
+        .map_err(|e| format!("app.toml が不正です: {e}"))?;
+    table.insert(
+        "name".to_string(),
+        toml::Value::String(name.trim().to_string()),
+    );
+    match port {
+        Some(p) => {
+            table.insert("port".to_string(), toml::Value::Integer(p as i64));
+        }
+        None => {
+            table.remove("port");
+        }
+    }
+    let out = toml::to_string(&table).map_err(|e| e.to_string())?;
+    fs::write(&path, out).map_err(|e| e.to_string())
+}
+
+pub fn copy_dir(src: &Path, dest: &Path) -> Result<(), String> {
+    fs::create_dir_all(dest).map_err(|e| e.to_string())?;
+    let read_dir = fs::read_dir(src).map_err(|e| e.to_string())?;
+    for entry in read_dir.flatten() {
+        let from = entry.path();
+        let to = dest.join(entry.file_name());
+        if from.is_dir() {
+            copy_dir(&from, &to)?;
+        } else {
+            fs::copy(&from, &to).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+/// コードを丸ごとコピーして別 ID のアプリにする。データはコピーしない。
+pub fn duplicate_app(
+    apps_dir: &Path,
+    src_id: &str,
+    new_id: &str,
+    new_name: &str,
+) -> Result<(), String> {
+    if !validate_id(new_id) {
+        return Err(
+            "ID は英小文字で始まり、英小文字・数字・ハイフンのみの 2〜31 文字にしてください"
+                .to_string(),
+        );
+    }
+    let src = apps_dir.join(src_id);
+    if !src.is_dir() {
+        return Err(format!("アプリ \"{src_id}\" が見つかりません"));
+    }
+    let dest = apps_dir.join(new_id);
+    if dest.exists() {
+        return Err(format!("アプリ \"{new_id}\" は既に存在します"));
+    }
+    copy_dir(&src, &dest)?;
+    // 複製先は固定ポートを引き継がない（同一ポート衝突を避ける）
+    set_app_settings(apps_dir, new_id, new_name, None)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -279,10 +363,76 @@ mod tests {
     }
 
     #[test]
-    fn parse_bundle_rejects_bad_filenames_and_empty() {
-        assert!(parse_bundle("# === ../evil.py ===\nx = 1\n").is_err());
-        assert!(parse_bundle("# === sub/dir.py ===\nx = 1\n").is_err());
+    fn parse_bundle_treats_invalid_separator_as_content() {
+        // 不正なファイル名や見出しコメントは区切りでなく本文として扱う
+        let files = parse_bundle("# === ../evil.py ===\nx = 1\n").unwrap();
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].0, "main.py");
+        assert!(files[0].1.contains("../evil.py"));
+
+        assert_eq!(
+            parse_bundle("# === sub/dir.py ===\nx = 1\n").unwrap()[0].0,
+            "main.py"
+        );
+
+        let text = "# === main.py ===\n# === 設定 ===\nx = 1\n# === note ===\ny = 2\n";
+        let files = parse_bundle(text).unwrap();
+        assert_eq!(files.len(), 1);
+        assert!(files[0].1.contains("# === 設定 ==="));
+        assert!(files[0].1.contains("# === note ==="));
+
         assert!(parse_bundle("   \n").is_err());
+    }
+
+    #[test]
+    fn set_app_settings_updates_name_and_port_preserving_other_keys() {
+        let tmp = tempfile::tempdir().unwrap();
+        let apps = tmp.path();
+        fs::create_dir(apps.join("todo")).unwrap();
+        fs::write(
+            apps.join("todo/app.toml"),
+            "name = \"旧名\"\nentry = \"run.py\"\n",
+        )
+        .unwrap();
+
+        // 名前変更＋固定ポート設定（entry は保持）
+        set_app_settings(apps, "todo", "新しい名前", Some(8123)).unwrap();
+        let m: Manifest =
+            toml::from_str(&fs::read_to_string(apps.join("todo/app.toml")).unwrap()).unwrap();
+        assert_eq!(m.name, "新しい名前");
+        assert_eq!(m.entry, "run.py");
+        assert_eq!(m.port, Some(8123));
+
+        // None で固定ポート解除（動的割当に戻る）
+        set_app_settings(apps, "todo", "新しい名前", None).unwrap();
+        let m: Manifest =
+            toml::from_str(&fs::read_to_string(apps.join("todo/app.toml")).unwrap()).unwrap();
+        assert_eq!(m.port, None);
+        assert_eq!(m.entry, "run.py");
+
+        assert!(set_app_settings(apps, "todo", "  ", None).is_err());
+        assert!(set_app_settings(apps, "todo", "x", Some(80)).is_err());
+        assert!(set_app_settings(apps, "nai-app", "x", None).is_err());
+    }
+
+    #[test]
+    fn duplicate_app_copies_code_with_new_name() {
+        let tmp = tempfile::tempdir().unwrap();
+        let apps = tmp.path();
+        import_app(apps, "keihi", "経費", "x = 1\n").unwrap();
+
+        duplicate_app(apps, "keihi", "keihi-v2", "経費v2").unwrap();
+        assert_eq!(
+            fs::read_to_string(apps.join("keihi-v2/main.py")).unwrap(),
+            "x = 1\n"
+        );
+        let m: Manifest =
+            toml::from_str(&fs::read_to_string(apps.join("keihi-v2/app.toml")).unwrap()).unwrap();
+        assert_eq!(m.name, "経費v2");
+
+        assert!(duplicate_app(apps, "keihi", "keihi", "重複").is_err());
+        assert!(duplicate_app(apps, "nai-app", "abc", "x").is_err());
+        assert!(duplicate_app(apps, "keihi", "Bad_ID", "x").is_err());
     }
 
     #[test]

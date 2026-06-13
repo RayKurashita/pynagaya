@@ -13,8 +13,8 @@ Tauri v2 シェル + 同梱ポータブル Python (3.12) で、個人用業務�
 ## アプリ開発契約（これを守れば何でも動く）
 
 - 場所: `ドキュメント\PyNagaya\apps\<id>\`（id は英小文字・数字・ハイフン 2〜31 文字）
-- `app.toml` 必須: `name = "表示名"`（任意: `entry = "main.py"`）
-- シェルが渡す環境変数: `APP_PORT`（毎回動的割当）, `APP_DATA_DIR`（作成済み）, `APP_ID`, `PYTHONUTF8=1`
+- `app.toml` 必須: `name = "表示名"`（任意: `entry = "main.py"`、`port = 8101` で固定ポート）
+- シェルが渡す環境変数: `APP_PORT`（既定は毎回動的割当。app.toml に `port` があればその固定値）, `APP_DATA_DIR`（作成済み）, `APP_ID`, `PYTHONUTF8=1`
 - アプリは `127.0.0.1:$APP_PORT` で HTTP を listen する（30秒以内に listen 開始しないとタイムアウト）
 - 永続化は `$APP_DATA_DIR` 配下に置く（SQLite 推奨。雛形の db.py が WAL + 都度 commit で実装済み）
 - 停止は taskkill によるツリーキル（graceful shutdown は来ない）。SQLite は操作毎 commit にすること

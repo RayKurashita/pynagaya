@@ -7,6 +7,7 @@ use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
+use sysinfo::{Pid, ProcessesToUpdate, System};
 
 pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -15,10 +16,48 @@ pub struct RunningApp {
     pub port: u16,
 }
 
-#[derive(Default)]
+pub struct Metric {
+    pub mem_mb: u64,
+    pub cpu: f32,
+}
+
 pub struct AppState {
     pub running: Mutex<HashMap<String, RunningApp>>,
     pub errors: Mutex<HashMap<String, String>>,
+    pub sys: Mutex<System>,
+}
+
+impl Default for AppState {
+    fn default() -> Self {
+        Self {
+            running: Mutex::new(HashMap::new()),
+            errors: Mutex::new(HashMap::new()),
+            sys: Mutex::new(System::new()),
+        }
+    }
+}
+
+/// 指定 PID 群のメモリ(MB)と CPU% を返す。
+/// CPU% は前回 refresh からの差分なので、初回や停止直後は 0 になり得る。
+pub fn metrics_for(sys: &mut System, pids: &[u32]) -> HashMap<u32, Metric> {
+    if pids.is_empty() {
+        return HashMap::new();
+    }
+    let targets: Vec<Pid> = pids.iter().map(|p| Pid::from_u32(*p)).collect();
+    sys.refresh_processes(ProcessesToUpdate::Some(&targets), true);
+    let mut out = HashMap::new();
+    for &pid in pids {
+        if let Some(proc_) = sys.process(Pid::from_u32(pid)) {
+            out.insert(
+                pid,
+                Metric {
+                    mem_mb: proc_.memory() / (1024 * 1024),
+                    cpu: proc_.cpu_usage(),
+                },
+            );
+        }
+    }
+    out
 }
 
 pub fn free_port() -> Result<u16, String> {
@@ -30,6 +69,25 @@ pub fn free_port() -> Result<u16, String> {
 pub fn port_open(port: u16) -> bool {
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
     TcpStream::connect_timeout(&addr, Duration::from_millis(200)).is_ok()
+}
+
+/// 固定ポート競合時のユーザー向けメッセージ。holder は競合相手の表示ラベル（特定できた場合）。
+pub fn fixed_port_conflict_message(port: u16, holder: Option<&str>) -> String {
+    match holder {
+        Some(label) => format!(
+            "固定ポート {port} は {label} が使用中です。そのアプリを停止するか、設定でポートを変更してください"
+        ),
+        None => format!(
+            "固定ポート {port} は別のプログラムが使用中です。設定でポートを変更するか、使用中のプロセスを停止してください"
+        ),
+    }
+}
+
+/// ログ末尾が bind 失敗（ポート使用中）を示すか。Windows の WSAEADDRINUSE(10048) と一般的な文言を見る。
+pub fn looks_like_port_conflict(log_tail: &str) -> bool {
+    log_tail.contains("10048")
+        || log_tail.contains("Address already in use")
+        || log_tail.contains("only one usage of each socket address")
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -139,6 +197,11 @@ pub fn wait_until_ready(
             return Ok(());
         }
         if started.elapsed() > timeout {
+            let mut running = state.running.lock().unwrap();
+            if let Some(mut app) = running.remove(id) {
+                kill_tree(app.child.id());
+                let _ = app.child.wait();
+            }
             return Err("起動がタイムアウトしました（30秒）".to_string());
         }
         std::thread::sleep(Duration::from_millis(250));
@@ -186,6 +249,27 @@ mod tests {
         kill_tree(child.id());
         let status = child.wait().unwrap();
         assert!(!status.success());
+    }
+
+    #[test]
+    fn fixed_port_conflict_message_names_holder_when_known() {
+        let m = fixed_port_conflict_message(8101, Some("『在庫』(zaiko)"));
+        assert!(m.contains("8101"));
+        assert!(m.contains("在庫"));
+        assert!(fixed_port_conflict_message(8101, None).contains("別のプログラム"));
+    }
+
+    #[test]
+    fn detects_port_conflict_in_log() {
+        assert!(looks_like_port_conflict(
+            "OSError: [Errno 10048] error while attempting to bind on address"
+        ));
+        assert!(looks_like_port_conflict(
+            "[WinError 10048] only one usage of each socket address is normally permitted"
+        ));
+        assert!(!looks_like_port_conflict(
+            "Traceback ... ModuleNotFoundError: No module named 'foo'"
+        ));
     }
 
     #[test]

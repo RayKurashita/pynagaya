@@ -31,6 +31,16 @@ pub fn data_dir(id: &str) -> PathBuf {
     data_root().join(id)
 }
 
+pub fn backups_dir() -> PathBuf {
+    if let Some(root) = override_root() {
+        return root.join("backups");
+    }
+    dirs::document_dir()
+        .expect("Documents フォルダが見つかりません")
+        .join("PyNagaya")
+        .join("backups")
+}
+
 pub fn logs_dir() -> PathBuf {
     if let Some(root) = override_root() {
         return root.join("logs");

@@ -11,7 +11,10 @@ function toast(msg, isError = false) {
   el.textContent = msg;
   el.className = isError ? "show error" : "show";
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.className = ""; }, isError ? 4000 : 2000);
+  // 長いメッセージは読み切れるまで表示を延ばす（クリックで即閉じ）
+  const duration = isError ? Math.min(12000, 4000 + msg.length * 40) : 2500;
+  toastTimer = setTimeout(() => { el.className = ""; }, duration);
+  el.onclick = () => { clearTimeout(toastTimer); el.className = ""; };
 }
 
 let apps = [];
@@ -41,22 +44,56 @@ async function refresh() {
   }
 }
 
+const STATUS_ORDER = { running: 0, starting: 1, error: 2, stopped: 3 };
+
+function visibleApps() {
+  const q = document.getElementById("search").value.trim().toLowerCase();
+  const sort = document.getElementById("sort").value;
+  let list = apps;
+  if (q) {
+    list = list.filter((a) => a.name.toLowerCase().includes(q) || a.id.includes(q));
+  }
+  list = [...list];
+  if (sort === "name") {
+    list.sort((a, b) => a.name.localeCompare(b.name, "ja"));
+  } else if (sort === "status") {
+    list.sort((a, b) =>
+      (STATUS_ORDER[a.status] ?? 9) - (STATUS_ORDER[b.status] ?? 9) ||
+      a.name.localeCompare(b.name, "ja"));
+  }
+  // "id" はバックエンドの並び（ID昇順）のまま
+  return list;
+}
+
 function render() {
   if (apps.length === 0) {
     listEl.innerHTML = '<p class="empty">アプリがありません。「＋ 新しいアプリ」から作成してください。</p>';
     return;
   }
+  const list = visibleApps();
+  if (list.length === 0) {
+    listEl.innerHTML = '<p class="empty">検索に一致するアプリがありません。</p>';
+    return;
+  }
   listEl.innerHTML = "";
-  for (const a of apps) {
+  for (const a of list) {
     const isBusy = busy.has(a.id);
-    const active = a.status === "running" || a.status === "starting";
+    // open_app 実行中はポーリング反映を待たず即「起動中」表示にする
+    const status = isBusy && a.status === "stopped" ? "starting" : a.status;
+    const active = status === "running" || status === "starting";
+    const meta = [esc(a.id)];
+    if (a.port) meta.push(":" + a.port + (a.fixed_port ? " 📌" : ""));
+    else if (a.fixed_port) meta.push("固定 :" + a.fixed_port);
+    meta.push(STATUS_LABEL[status] ?? status);
+    if (a.mem_mb != null) meta.push(a.mem_mb + "MB");
+    if (a.cpu != null && a.cpu >= 1) meta.push(Math.round(a.cpu) + "%");
     const card = document.createElement("div");
     card.className = "card";
     card.innerHTML = `
       <div class="card-head">
-        <span class="dot ${a.status}"></span>
+        <span class="dot ${status}"></span>
         <span class="name">${esc(a.name)}</span>
-        <span class="meta">${esc(a.id)}${a.port ? " · :" + a.port : ""} · ${STATUS_LABEL[a.status] ?? a.status}</span>
+        <span class="meta">${meta.join(" · ")}</span>
       </div>
       ${a.error ? `<pre class="card-error">${esc(a.error)}</pre>` : ""}
       <div class="card-actions">
@@ -65,6 +102,9 @@ function render() {
         <button data-act="log" class="ghost">ログ</button>
         <button data-act="prompt" class="ghost">🤖 AI用コピー</button>
         <button data-act="update" class="ghost">📥 貼り付けで更新</button>
+        <button data-act="settings" class="ghost">⚙️ 設定</button>
+        <button data-act="dup" class="ghost">⧉ 複製</button>
+        <button data-act="backup" class="ghost">💾 バックアップ</button>
         <button data-act="code" class="ghost">コードフォルダ</button>
         <button data-act="data" class="ghost">データフォルダ</button>
         <button data-act="delete" class="ghost danger">🗑 削除</button>
@@ -81,6 +121,9 @@ function render() {
       }
     };
     card.querySelector('[data-act="update"]').onclick = () => openImportDialog(a);
+    card.querySelector('[data-act="settings"]').onclick = () => openSettingsDialog(a);
+    card.querySelector('[data-act="dup"]').onclick = () => openDupDialog(a);
+    card.querySelector('[data-act="backup"]').onclick = () => backupApp(a);
     card.querySelector('[data-act="code"]').onclick = () => invoke("open_folder", { target: "code", id: a.id });
     card.querySelector('[data-act="data"]').onclick = () => invoke("open_folder", { target: "data", id: a.id });
     card.querySelector('[data-act="delete"]').onclick = () => openConfirmDelete(a);
@@ -89,6 +132,7 @@ function render() {
 }
 
 async function openApp(id) {
+  if (busy.has(id)) return;
   busy.add(id);
   render();
   try {
@@ -98,6 +142,18 @@ async function openApp(id) {
   } finally {
     busy.delete(id);
     refresh();
+  }
+}
+
+async function backupApp(a) {
+  if (a.status === "running" || a.status === "starting") {
+    toast("実行中です。完全なバックアップには先に停止してください（このまま続行も可能ですが書き込み中だと不整合の恐れ）", true);
+  }
+  try {
+    const path = await invoke("export_app", { id: a.id });
+    toast(`バックアップを作成しました: ${path}`);
+  } catch (e) {
+    toast(String(e), true);
   }
 }
 
@@ -112,12 +168,18 @@ async function stopApp(id) {
 async function showLog(id, name) {
   logAppId = id;
   document.getElementById("log-title").textContent = `ログ — ${name}`;
+  let firstLoad = true;
   const update = async () => {
     const body = document.getElementById("log-body");
+    // ユーザーが過去ログを遡って読んでいる間は自動スクロールしない
+    const atBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 16;
     try {
       const text = await invoke("read_log", { id: logAppId, maxLines: 300 });
-      body.textContent = text || "(ログはまだありません)";
-      body.scrollTop = body.scrollHeight;
+      if (body.textContent !== text) {
+        body.textContent = text || "(ログはまだありません)";
+        if (firstLoad || atBottom) body.scrollTop = body.scrollHeight;
+      }
+      firstLoad = false;
     } catch (e) {
       body.textContent = String(e);
     }
@@ -236,6 +298,87 @@ document.getElementById("import-create").onclick = async () => {
 
 document.getElementById("open-apps-folder").onclick = () => invoke("open_folder", { target: "code", id: null });
 document.getElementById("open-data-folder").onclick = () => invoke("open_folder", { target: "data", id: null });
+
+const settingsDialog = document.getElementById("settings-dialog");
+let settingsTargetId = null;
+
+function openSettingsDialog(a) {
+  settingsTargetId = a.id;
+  document.getElementById("settings-title").textContent = `設定 — ${a.name}（${a.id}）`;
+  document.getElementById("settings-name").value = a.name;
+  document.getElementById("settings-port").value = a.fixed_port ?? "";
+  document.getElementById("settings-error").textContent = "";
+  settingsDialog.showModal();
+}
+
+document.getElementById("settings-cancel").onclick = () => settingsDialog.close();
+document.getElementById("settings-ok").onclick = async () => {
+  const name = document.getElementById("settings-name").value.trim();
+  const portRaw = document.getElementById("settings-port").value.trim();
+  let port = null;
+  if (portRaw !== "") {
+    port = Number(portRaw);
+    if (!Number.isInteger(port) || port < 1024 || port > 65535) {
+      document.getElementById("settings-error").textContent = "ポートは 1024〜65535 で指定してください（空欄なら自動割当）";
+      return;
+    }
+  }
+  try {
+    await invoke("set_app_settings", { id: settingsTargetId, name, port });
+    settingsDialog.close();
+    toast(`「${name}」の設定を保存しました`);
+    refresh();
+  } catch (e) {
+    document.getElementById("settings-error").textContent = String(e);
+  }
+};
+
+const dupDialog = document.getElementById("dup-dialog");
+let dupTargetId = null;
+
+function openDupDialog(a) {
+  dupTargetId = a.id;
+  document.getElementById("dup-title").textContent = `アプリを複製 — ${a.name}（${a.id}）`;
+  document.getElementById("dup-name").value = `${a.name}のコピー`;
+  document.getElementById("dup-id").value = "";
+  document.getElementById("dup-error").textContent = "";
+  dupDialog.showModal();
+}
+
+document.getElementById("dup-cancel").onclick = () => dupDialog.close();
+document.getElementById("dup-ok").onclick = async () => {
+  const newName = document.getElementById("dup-name").value.trim();
+  const newId = document.getElementById("dup-id").value.trim();
+  try {
+    await invoke("duplicate_app", { id: dupTargetId, newId, newName });
+    dupDialog.close();
+    toast(`「${newId}」として複製しました`);
+    refresh();
+  } catch (e) {
+    document.getElementById("dup-error").textContent = String(e);
+  }
+};
+
+document.getElementById("search").oninput = () => render();
+document.getElementById("sort").onchange = () => render();
+
+const autostartToggle = document.getElementById("autostart-toggle");
+(async () => {
+  try {
+    autostartToggle.checked = await invoke("get_autostart");
+  } catch (e) {
+    console.error(e);
+  }
+})();
+autostartToggle.onchange = async () => {
+  try {
+    await invoke("set_autostart", { enabled: autostartToggle.checked });
+    toast(autostartToggle.checked ? "Windows起動時に自動で開きます" : "自動起動をオフにしました");
+  } catch (e) {
+    autostartToggle.checked = !autostartToggle.checked;
+    toast(String(e), true);
+  }
+};
 
 refresh();
 setInterval(refresh, 2000);
